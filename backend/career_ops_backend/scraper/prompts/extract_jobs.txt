@@ -1,0 +1,40 @@
+Visit {company_url}.
+
+Goal: Produce a complete jobs.json with the lowest possible cost.
+
+Rules:
+- Quickly identify the ATS or job board.
+- Do not browse unnecessary pages (About, Leadership, Benefits, News, etc.).
+- Once the job board is found, remain there.
+- Use the site's pagination or API if available.
+- Do not revisit pages already processed.
+- Save the complete dataset to /workspace/jobs.json.
+- Return only:
+
+{
+"company_name": "",
+"Detected_ATS_Platform": "",(default none)
+"total_jobs_found": 0,
+"location_type" : on-site/hybrid/remote,
+"workspace_file": "",
+"jobs": [
+{
+"company_name": "",
+"ATS":
+"title": "",
+"location_type": "",
+"url": "",
+"location": "",
+"posted_time": "",
+"industry": ""
+}
+]
+}
+
+Rules:
+
+* `workspace_file` should be `"/workspace/jobs.json"` only if the complete dataset was saved there; otherwise use `"\"\"`.
+* Return as many jobs as possible in the `jobs` array.
+* If location is unavailable, use `""`.
+* `posted_time` should be the raw relative text shown on the page exactly as written, e.g. "3 days ago", "Posted today", "2 weeks ago", "1 month ago". If not shown, use `""`.
+* `industry` should be the job's department or sector inferred from the title/page context, picked from one of: "IT", "Construction", "Healthcare", "Education", "Finance", "Sales", "Marketing", "Engineering", "Manufacturing", "Hospitality", "Legal", "Retail", "Logistics", "Other". If unclear, use "Other".

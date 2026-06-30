@@ -1,0 +1,4 @@
+# Minimal Alembic config
+[alembic]
+script_location = career_ops_backend/database/migrations
+sqlalchemy.url = %(DATABASE_URL)s
