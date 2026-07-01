@@ -14,8 +14,12 @@ interface BackendApplyHistoryItem {
 
 function mapBackendStatusToJobStatus(status: string): JobStatus {
   switch (status) {
+    case 'queued':
     case 'pending':
+    case 'checking_url':
+    case 'rescraped_retry_queued':
       return 'waiting';
+    case 'link_expired_rescraping':
     case 'running':
       return 'running';
     case 'completed':
@@ -23,11 +27,36 @@ function mapBackendStatusToJobStatus(status: string): JobStatus {
       return 'completed';
     case 'failed':
     case 'error':
+    case 'link_expired_rescraped_still_unavailable':
       return 'failed';
     case 'cancelled':
       return 'cancelled';
     default:
       return 'waiting';
+  }
+}
+
+// Human-readable label for the new intermediate statuses, used in the Queue UI
+export function describeBackendStatus(status: string): string {
+  switch (status) {
+    case 'checking_url':
+      return 'Checking job link...';
+    case 'link_expired_rescraping':
+      return 'Link expired — re-scraping company...';
+    case 'rescraped_retry_queued':
+      return 'Link refreshed — retrying application';
+    case 'link_expired_rescraped_still_unavailable':
+      return 'Listing no longer available (re-scraped, still down)';
+    case 'queued':
+      return 'Queued';
+    case 'running':
+      return 'Applying...';
+    case 'completed':
+      return 'Completed';
+    case 'failed':
+      return 'Failed';
+    default:
+      return status;
   }
 }
 
@@ -45,6 +74,7 @@ function mapHistoryToQueueState(history: BackendApplyHistoryItem[]): QueueStateR
       jobTitle: h.job_title ?? 'Unknown role',
       company: h.company_name ?? 'Unknown company',
       status,
+      statusLabel: describeBackendStatus(h.status),
       attempts: 1,
       addedAt: h.started_at ?? new Date().toISOString(),
       startedAt: h.started_at ?? undefined,

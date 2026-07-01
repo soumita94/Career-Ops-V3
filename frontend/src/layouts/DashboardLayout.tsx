@@ -46,6 +46,7 @@ export const DashboardLayout = () => {
     { name: 'Queue', path: '/queue', icon: Play },
     { name: 'Upload Resume', path: ROUTES.UPLOAD_RESUME, icon: Upload },
     { name: 'Profile', path: ROUTES.PROFILE, icon: User },
+    { name: 'Admin', path: ROUTES.ADMIN, icon: Settings },
   ];
 
   const ThemeIcon = theme === 'light' ? Sun : theme === 'dark' ? Moon : Monitor;

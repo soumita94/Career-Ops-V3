@@ -6,6 +6,7 @@ export const ROUTES = {
   PROFILE: '/profile',
   QUEUE: '/queue',
   SETTINGS: '/settings',
+  ADMIN: '/admin',
   LOGIN: '/login',
   REGISTER: '/register',
 } as const;

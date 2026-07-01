@@ -19,5 +19,6 @@ export const useRowSelection = () => {
     rowSelection: selectedRowIds,
     onRowSelectionChange: handleRowSelectionChange,
     clearSelection,
+    setSelectedRowIds,  // ← exposed for Quick Select
   };
 };

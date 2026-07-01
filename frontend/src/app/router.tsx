@@ -6,18 +6,18 @@ import { PageLoader } from '../components/ui/PageLoader';
 import { ROUTES } from '../config/routes';
 import { NotFoundPage } from '../pages/NotFoundPage';
 
-// Lazy loaded modules (Code Splitting)
 const DashboardPage = lazy(() => import('../pages/DashboardPage').then(module => ({ default: module.DashboardPage })));
 const SearchPage = lazy(() => import('../pages/SearchPage').then(module => ({ default: module.SearchPage })));
 const UploadResumePage = lazy(() => import('../pages/UploadResumePage').then(module => ({ default: module.UploadResumePage })));
 const ProfilePage = lazy(() => import('../pages/ProfilePage').then(module => ({ default: module.ProfilePage })));
 const SettingsPage = lazy(() => import('../pages/SettingsPage').then(module => ({ default: module.SettingsPage })));
 const QueuePage = lazy(() => import('../pages/QueuePage').then(module => ({ default: module.QueuePage })));
+const AdminPage = lazy(() => import('../pages/AdminPage').then(module => ({ default: module.AdminPage })));
 
 export const router = createBrowserRouter([
   {
     path: '/',
-    element: <ProtectedRoute />, 
+    element: <ProtectedRoute />,
     children: [
       {
         path: '/',
@@ -60,6 +60,14 @@ export const router = createBrowserRouter([
             element: (
               <Suspense fallback={<PageLoader />}>
                 <QueuePage />
+              </Suspense>
+            ),
+          },
+          {
+            path: ROUTES.ADMIN,
+            element: (
+              <Suspense fallback={<PageLoader />}>
+                <AdminPage />
               </Suspense>
             ),
           },

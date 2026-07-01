@@ -1,19 +1,22 @@
 """Service layer for starting and tracking auto-apply tasks."""
 
 from datetime import UTC, datetime
+import logging
+
+logger = logging.getLogger(__name__)
 
 from fastapi import BackgroundTasks, HTTPException, status
 from sqlalchemy.orm import Session
 
-from career_ops_backend.database.repository import (
+from career_ops_backend.database.repository import (    
     ApplicationHistoryRepository,
     JobRepository,
     ResumeRepository,
     UserRepository,
 )
-from career_ops_backend.services.apply_task_manager import task_manager
+from career_ops_backend.services.apply_task_manager import task_manager 
 
-
+    
 class ApplyService:
     def __init__(self, db: Session) -> None:
         self.db = db
@@ -96,43 +99,75 @@ class ApplyService:
         }
 
     async def _run_application(self, application_id: str, profile_id: int, job_id: int) -> None:
-        from career_ops_backend.auto_apply.apply_adapter import BrowserUseApplyAdapter
         from career_ops_backend.database.session import SessionLocal
+        from career_ops_backend.services.url_status_checker import check_url_status
+        from career_ops_backend.services.fallback_engine import rescrape_company_for_job
 
         now = datetime.now(UTC)
-        task_manager.mark_running(application_id)
         db = SessionLocal()
         try:
             history = ApplicationHistoryRepository(db)
-            history.update_application_status(application_id, status="running", started_at=now)
-            profile = UserRepository(db).get_profile(profile_id)
-            resume = ResumeRepository(db).get_resume(profile_id)
             job = JobRepository(db).get_job(job_id)
-            if not profile or not resume or not job:
-                raise RuntimeError("Profile, resume, or job no longer exists")
+            if not job:
+                raise RuntimeError("Job no longer exists")
 
-            result = await BrowserUseApplyAdapter().apply(profile=profile, resume=resume, job=job)
-            if result.get("status") == "error":
-                raise RuntimeError(result.get("message") or "Browser Use failed")
-            if result.get("status") in {"needs_email_verify", "ready_to_submit"}:
-                message = result.get("message") or result.get("status") or "Human intervention required"
-                final_status = self._classify_error(message)
-                task_manager.mark_status(application_id, status=final_status, error=message)
+            # ── Step 1: URL status check (pre-flight gate) ─────────────────
+            task_manager.mark_status(application_id, status="checking_url")
+            history.update_application_status(application_id, status="checking_url", started_at=now)
+
+            check = await check_url_status(job.apply_url)
+
+            if check["ok"]:
+                # ── Step 2a: URL is live → proceed straight to the apply queue
+                await self._apply_via_browser_use(application_id, profile_id, job_id, db)
+                return
+
+            # ── Step 2b: URL is dead → trigger fallback re-scrape ──────────
+            error_detail = f"apply_url returned {check['status_code'] or 'no response'} ({check['error'] or 'non-2xx status'})"
+            logger.warning("Apply URL check failed for job %s: %s", job_id, error_detail)
+
+            task_manager.mark_status(application_id, status="link_expired_rescraping")
+            history.update_application_status(
+                application_id,
+                status="link_expired_rescraping",
+                error=error_detail,
+            )
+
+            if not job.company_url:
+                final_status = "failed"
+                final_error = f"{error_detail}; no company_url available to re-scrape"
+                task_manager.mark_status(application_id, status=final_status, error=final_error)
                 history.update_application_status(
-                    application_id,
-                    status=final_status,
-                    error=message,
-                    finished_at=datetime.now(UTC),
+                    application_id, status=final_status, error=final_error, finished_at=datetime.now(UTC)
                 )
                 return
 
-            task_manager.mark_completed(application_id)
-            history.update_application_status(
-                application_id,
-                status="completed",
-                error=None,
-                finished_at=datetime.now(UTC),
-            )
+            rescrape_result = await rescrape_company_for_job(job.company_url)
+
+            # Re-check whether THIS job's apply_url is now valid after re-scrape
+            refreshed_job = JobRepository(db).get_job(job_id)
+            still_dead = True
+            if refreshed_job and refreshed_job.apply_url:
+                recheck = await check_url_status(refreshed_job.apply_url)
+                still_dead = not recheck["ok"]
+
+            if still_dead:
+                final_status = "link_expired_rescraped_still_unavailable"
+                final_error = (
+                    f"{error_detail}; re-scraped company ({rescrape_result['updated']} updated, "
+                    f"{rescrape_result['inserted']} inserted) but listing is still unreachable"
+                )
+                task_manager.mark_status(application_id, status=final_status, error=final_error)
+                history.update_application_status(
+                    application_id, status=final_status, error=final_error, finished_at=datetime.now(UTC)
+                )
+                return
+
+            # Link is alive again post-rescrape — proceed to apply using the refreshed job row
+            task_manager.mark_status(application_id, status="rescraped_retry_queued")
+            history.update_application_status(application_id, status="rescraped_retry_queued")
+            await self._apply_via_browser_use(application_id, profile_id, job_id, db)
+
         except Exception as exc:
             error = str(exc)
             final_status = self._classify_error(error)
@@ -145,6 +180,46 @@ class ApplyService:
             )
         finally:
             db.close()
+
+    async def _apply_via_browser_use(
+        self, application_id: str, profile_id: int, job_id: int, db: Session
+    ) -> None:
+        """Runs the actual Browser-Use apply flow. Called only after the
+        URL status check has confirmed the apply_url is reachable."""
+        from career_ops_backend.auto_apply.apply_adapter import BrowserUseApplyAdapter
+
+        history = ApplicationHistoryRepository(db)
+        task_manager.mark_running(application_id)
+        history.update_application_status(application_id, status="running")
+
+        profile = UserRepository(db).get_profile(profile_id)
+        resume = ResumeRepository(db).get_resume(profile_id)
+        job = JobRepository(db).get_job(job_id)
+        if not profile or not resume or not job:
+            raise RuntimeError("Profile, resume, or job no longer exists")
+
+        result = await BrowserUseApplyAdapter().apply(profile=profile, resume=resume, job=job)
+        if result.get("status") == "error":
+            raise RuntimeError(result.get("message") or "Browser Use failed")
+        if result.get("status") in {"needs_email_verify", "ready_to_submit"}:
+            message = result.get("message") or result.get("status") or "Human intervention required"
+            final_status = self._classify_error(message)
+            task_manager.mark_status(application_id, status=final_status, error=message)
+            history.update_application_status(
+                application_id,
+                status=final_status,
+                error=message,
+                finished_at=datetime.now(UTC),
+            )
+            return
+
+        task_manager.mark_completed(application_id)
+        history.update_application_status(
+            application_id,
+            status="completed",
+            error=None,
+            finished_at=datetime.now(UTC),
+        )
 
     def _classify_error(self, error: str) -> str:
         normalized = error.lower()

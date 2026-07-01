@@ -5,8 +5,6 @@ import { toast } from 'sonner';
 import type { SearchFilters } from '../store/searchStore';
 
 const TIMELINE_TO_HOURS: Record<string, number> = {
-  '6h': 6,
-  '12h': 12,
   '24h': 24,
   week: 24 * 7,
   month: 24 * 30,

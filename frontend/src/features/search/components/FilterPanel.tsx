@@ -93,8 +93,6 @@ export const FilterPanel = () => {
             className="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 dark:border-gray-600 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100"
           >
             <option value="All">All</option>
-            <option value="6h">Last 6 hours</option>
-            <option value="12h">Last 12 hours</option>
             <option value="24h">Last 24 hours</option>
             <option value="week">Last week</option>
             <option value="month">Last month</option>

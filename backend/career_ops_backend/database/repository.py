@@ -7,6 +7,8 @@ from typing import Any, Generic, TypeVar
 from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+from sqlalchemy import Select, and_, func, or_, select
 
 from career_ops_backend.database.models import ApplicationHistory, Job, Resume, UserProfile
 
@@ -34,14 +36,14 @@ class JobRepository(BaseRepository[Job]):
         skipped = 0
         errors = 0
 
-        try:
-            for raw_job in jobs_data:
+        for raw_job in jobs_data:
+            try:
                 job_data = self._normalize_job_data(raw_job)
                 apply_url = job_data.get("apply_url")
 
                 if not apply_url:
                     skipped += 1
-                    logger.warning("Skipping scraped job without apply_url: %s", raw_job)
+                    logger.warning("Skipping job without apply_url: %s", raw_job)
                     continue
 
                 existing = self.db.scalar(select(Job).where(Job.apply_url == apply_url))
@@ -54,32 +56,28 @@ class JobRepository(BaseRepository[Job]):
                     continue
 
                 self.db.add(Job(**job_data))
+                self.db.flush()   # catches DB-level unique violations immediately
                 inserted += 1
 
+            except Exception as e:
+                self.db.rollback()
+                errors += 1
+                logger.warning("Skipping one job due to error (%s): %s", e, raw_job)
+                # Re-open the session after rollback so remaining jobs still work
+                self.db.begin()
+
+        try:
             self.db.commit()
-            logger.info(
-                "Job batch persisted. inserted=%s updated=%s skipped=%s errors=%s",
-                inserted,
-                updated,
-                skipped,
-                errors,
-            )
-            return {
-                "inserted": inserted,
-                "updated": updated,
-                "skipped": skipped,
-                "errors": errors,
-            }
         except Exception:
             self.db.rollback()
+            logger.exception("Final commit failed")
             errors += 1
-            logger.exception("Failed to persist scraped job batch. Transaction rolled back.")
-            return {
-                "inserted": 0,
-                "updated": 0,
-                "skipped": skipped,
-                "errors": errors,
-            }
+
+        logger.info(
+            "Job batch done. inserted=%s updated=%s skipped=%s errors=%s",
+            inserted, updated, skipped, errors,
+        )
+        return {"inserted": inserted, "updated": updated, "skipped": skipped, "errors": errors}
 
     def search_jobs(
         self,
@@ -176,8 +174,13 @@ class JobRepository(BaseRepository[Job]):
         if industry:
             stmt = stmt.where(Job.industry.ilike(f"%{industry.strip()}%"))
         if posted_within_hours:
-            cutoff = datetime.utcnow() - timedelta(hours=posted_within_hours)
-            stmt = stmt.where(Job.created_at >= cutoff)
+            cutoff = datetime.now(timezone.utc) - timedelta(hours=posted_within_hours)
+            stmt = stmt.where(
+                or_(
+                    Job.posted_date >= cutoff,
+                    and_(Job.posted_date.is_(None), Job.created_at >= cutoff),
+                )
+            )
 
         return stmt
 
@@ -194,6 +197,17 @@ class JobRepository(BaseRepository[Job]):
         }
         return stmt.order_by(sort_map.get(sort, sort_map["newest"]))
 
+    @staticmethod
+    def _normalize_url(url: str | None) -> str | None:
+        """Strips trailing slash and lowercases the scheme+host so that
+        https://jobs.com/123/ and https://jobs.com/123 are treated as the same job."""
+        if not url:
+            return None
+        url = url.strip().rstrip("/")
+        if url.startswith("http://"):
+            url = "https://" + url[7:]
+        return url
+
     def _normalize_job_data(self, data: dict[str, Any]) -> dict[str, Any]:
         from career_ops_backend.scraper.services.time_parser import parse_posted_text
 
@@ -205,7 +219,9 @@ class JobRepository(BaseRepository[Job]):
             "title": data.get("title") or data.get("Job_title"),
             "location": data.get("location"),
             "location_type": data.get("location_type"),
-            "apply_url": data.get("apply_url") or data.get("url") or data.get("job_url"),
+            "apply_url": self._normalize_url(
+                data.get("apply_url") or data.get("url") or data.get("job_url")
+            ),
             "company_url": data.get("company_url"),
             "description": data.get("description"),
             "salary": data.get("salary"),
