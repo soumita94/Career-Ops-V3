@@ -26,8 +26,14 @@ export const WorkAuthorizationCard = () => {
             <option value="">Select Status</option>
             <option value="Citizen">Citizen</option>
             <option value="Permanent Resident">Permanent Resident</option>
+            <option value="GC">GC (Green Card)</option>
+            <option value="GC EAD">GC EAD</option>
+            <option value="H1B">H1B</option>
             <option value="Work Visa">Work Visa</option>
+            <option value="F1 OPT">F1 OPT</option>
+            <option value="STEM OPT">STEM OPT</option>
             <option value="Student Visa">Student Visa</option>
+            <option value="Asylum Visa">Asylum Visa</option>
             <option value="No Authorization">No Authorization</option>
           </select>
         </div>

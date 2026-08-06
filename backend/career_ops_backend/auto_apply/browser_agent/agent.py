@@ -23,6 +23,8 @@ The session stays alive across all stages via session_id.
 import asyncio
 import logging
 
+from career_ops_backend.config import settings
+
 from browser_use_sdk.v3 import AsyncBrowserUse
 
 from career_ops_backend.config import (
@@ -259,7 +261,11 @@ class JobApplicationAgent:
             timeout = BROWSER_USE_TASK_TIMEOUT
         try:
             result = await asyncio.wait_for(
-                self._client.run(prompt, session_id=session_id),
+                self._client.run(
+                    prompt,
+                    session_id=session_id,
+                    llm_model=settings.browser_use_model,
+                ),
                 timeout=timeout,
             )
             return result.output or ""

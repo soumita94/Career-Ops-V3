@@ -5,8 +5,16 @@ import tailwindcss from '@tailwindcss/vite';
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+
   server: {
+    host: true,
     port: 5173,
+
+    // Allow Cloudflare Tunnel domains
+    allowedHosts: [
+      '.trycloudflare.com',
+    ],
+
     /**
      * Dev proxy — forwards /api/* requests to the FastAPI backend.
      * This avoids CORS issues during local development since the browser

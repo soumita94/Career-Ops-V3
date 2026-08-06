@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     browser_use_api_url: str = "https://api.browser-use.com/api/v3"
     browser_use_poll_interval: float = 5.0
     browser_use_task_timeout: float = 600.0
+    browser_use_model: str = "glm-5.2"
 
     resume_use_gdrive: bool = False
     resume_use_s3: bool = False

@@ -4,6 +4,7 @@ from pathlib import Path
 from ast import literal_eval
 import traceback
 import httpx
+from career_ops_backend.config import settings
 
 load_dotenv()
 
@@ -31,7 +32,10 @@ async def extract_jobs(company_url: str):
         client = AsyncBrowserUse()
 
         print("[AGENT] Running Browser Use...")
-        result = await client.run(prompt)
+        result = await client.run(
+            prompt,
+            model=settings.browser_use_model,
+        )
 
         print("\n" + "=" * 80)
         print("[AGENT] Browser Use Finished")
